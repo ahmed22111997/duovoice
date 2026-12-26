@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+jobs/
+.venv/
+venv/
+usage.json
+usage.json.tmp
