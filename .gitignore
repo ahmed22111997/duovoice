@@ -5,3 +5,5 @@ jobs/
 venv/
 usage.json
 usage.json.tmp
+
+models/

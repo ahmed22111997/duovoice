@@ -55,11 +55,16 @@ MAX_CONCURRENT_JOBS_PER_IP = 1
 # environment (APP_PASSWORD on Render), never in the code or the repository.
 APP_PASSWORD = os.environ.get("APP_PASSWORD", "").strip()
 MAX_BAD_PASSWORDS_PER_HOUR = 8
+# Set by run_local.py, which only accepts connections from this computer.
+LOCAL_MODE = os.environ.get("LOCAL_MODE") == "1"
+JOB_KEEP_HOURS = float(os.environ.get("JOB_KEEP_HOURS", 2))
 _AUTH_LOCK = threading.Lock()
 _BAD_AUTH: dict[str, list[float]] = {}
 
 
 def _require_password(request: Request):
+    if LOCAL_MODE:
+        return
     ip = _client_ip(request)
     if not APP_PASSWORD:
         raise HTTPException(503, "Generation is locked: APP_PASSWORD is not set on the server.")
@@ -341,6 +346,7 @@ def _run_job(job_id: str, payload: GenerateIn, ip: str):
             name=payload.name,
             emotion_strength=payload.emotion_strength,
             out_dir=job_dir,
+            progress=lambda n, desc="": JOBS[job_id].update(progress=n),
         )
         with open(os.path.join(job_dir, "cues.json"), "w", encoding="utf-8") as f:
             json.dump({"cues": info["cues"], "names": [s["name"] for s in slots]}, f)
@@ -397,6 +403,7 @@ def api_defaults():
         "channel_name": CHANNEL_NAME,
         "levels": LEVELS,
         "voice_service": ptts.VOICE_SERVICE,
+        "password_required": not LOCAL_MODE,
         "default_voices_en": ptts.default_voices(VOICES, "en"),
         "max_script_chars": MAX_SCRIPT_CHARS,
         "generate_limit_per_hour": GENERATE_LIMIT_PER_HOUR,
@@ -508,10 +515,10 @@ def api_download(job_id: str, filename: str):
     return FileResponse(path, media_type=media, filename=filename)
 
 
-# Housekeeping: delete job folders older than 2 hours so a free-tier disk doesn't fill up.
+# Housekeeping: delete job folders older than JOB_KEEP_HOURS so a free-tier disk doesn't fill up.
 @app.on_event("startup")
 def _cleanup_old_jobs():
-    cutoff = time.time() - 2 * 3600
+    cutoff = time.time() - JOB_KEEP_HOURS * 3600
     if not os.path.isdir(JOBS_DIR):
         return
     for name in os.listdir(JOBS_DIR):

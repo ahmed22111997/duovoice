@@ -115,9 +115,11 @@
   </details>
 
   <h2 class="step"><span class="step-num">4</span> Make the episode</h2>
+  <div id="pwBox">
   <label for="accessPw">Access password</label>
   <input type="password" id="accessPw" autocomplete="current-password" style="max-width:260px">
   <div class="hint">Only the site owner can make episodes.</div>
+  </div>
   <div class="actions"><button class="btn" id="genBtn">Make episode</button></div>
 
   <div id="status" role="status" aria-live="polite"></div>
@@ -310,7 +312,7 @@
     $('limitsHint').textContent =
       'About ' + (minutes < 1 ? 'one minute' : Math.round(minutes) + ' min') + ' of audio. ' +
       text.length.toLocaleString() + ' / ' + max.toLocaleString() + ' characters. ' +
-      'Voice quota this month: ' + DEFAULTS.quota_used.toLocaleString() + ' / ' + DEFAULTS.quota_limit.toLocaleString() + '.';
+      (DEFAULTS.quota_limit ? 'Voice quota this month: ' + DEFAULTS.quota_used.toLocaleString() + ' / ' + DEFAULTS.quota_limit.toLocaleString() + '.' : '');
     $('limitsHint').style.color = text.length > max ? '#b91c1c' : '';
   }
 
@@ -392,7 +394,7 @@ No text, no letters, no logo, no watermark.`;
     for (;;) {
       const job = await getJSON('/api/status/' + jobId);
       if (job.status === 'queued' || job.status === 'running') {
-        setStatus('status', job.status === 'queued' ? 'Queued\u2026' : 'Making the audio\u2026 long lessons can take several minutes.');
+        setStatus('status', job.status === 'queued' ? 'Queued\u2026' : 'Making the audio\u2026 ' + (job.progress ? job.progress[0] + ' of ' + job.progress[1] + ' lines done.' : 'long lessons can take several minutes.'));
       } else if (job.status === 'done') {
         setStatus('status', job.message, 'ok');
         const mp3 = job.files.find((f) => f.endsWith('_with_music.mp3')) || job.files.find((f) => f.endsWith('.mp3'));
@@ -524,10 +526,13 @@ No text, no letters, no logo, no watermark.`;
       DEFAULTS = defaults;
       $('script').value = defaults.example_script;
       $('channelPill').textContent = defaults.channel_name;
+      $('pwBox').hidden = !defaults.password_required;
       defaults.levels.forEach((l) => $('level').add(new Option(l, l)));
       $('level').addEventListener('change', applyLevel);
       if (defaults.voice_service !== 'ok') {
-        $('serviceWarning').textContent = defaults.voice_service === 'not_configured'
+        $('serviceWarning').textContent = !defaults.password_required
+          ? 'The voice files could not be loaded. Check the models folder, close other programs to free memory, and start the studio again.'
+          : defaults.voice_service === 'not_configured'
           ? 'The voice service is not set up, so episodes cannot be made. Site owner: add AZURE_SPEECH_KEY and AZURE_SPEECH_REGION in Render, then redeploy.'
           : 'The voice service is not answering, so episodes may fail. Site owner: check the Azure key, region and monthly quota.';
         $('serviceWarning').hidden = false;
