@@ -11,6 +11,12 @@
 
 **عند التحديث:** ارفع كل الملفات، ومعاهم فولدر `fonts/` الجديد.
 
+## التشغيل على جهازك بصوت مجاني (Kokoro)
+من غير Azure ولا كلمة سر ولا حد شهري:
+1. `python -m venv venv` وبعدها `venv\Scripts\pip install -r requirements-local.txt` (Python من 3.10 لـ 3.13).
+2. نزّل `kokoro-v1.0.onnx` و`voices-v1.0.bin` من https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0 في فولدر `models/`.
+3. شغّل `start-studio.bat`. الملفات بتفضل في `jobs/` لمدة أسبوع.
+
 ## الهيكل (لازم يفضل كده بالظبط)
 ```
 app.py

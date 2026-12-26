@@ -42,6 +42,11 @@ from xml.sax.saxutils import escape as _xml_escape
 
 import numpy as np
 
+# "azure" (default) or "kokoro": free voices on this computer, see local_voice.py
+ENGINE = os.environ.get("VOICE_ENGINE", "azure").strip().lower()
+if ENGINE == "kokoro":
+    import local_voice
+
 SR = 24000                      # we request 24 kHz mono MP3 from Azure
 MAX_SPEAKERS = 2
 OUT_DIR = os.path.join(os.getcwd(), "tts_output")
@@ -151,6 +156,14 @@ VOICE_SERVICE = "error"
 def load_voices():
     """Ask Azure which voices this region offers; fall back to a short built-in list."""
     global VOICE_SERVICE
+    if ENGINE == "kokoro":
+        try:
+            local_voice.load()
+            VOICE_SERVICE = "ok"
+        except Exception as e:
+            VOICE_SERVICE = "error"
+            print(f"[warn] Could not load the local voices: {e}")
+        return local_voice.voices()
     try:
         VOICE_SERVICE = "not_configured"
         key, region = _azure_cfg()
@@ -173,7 +186,8 @@ def default_voices(voices, prefix, n=MAX_SPEAKERS):
     """Pick n different-sounding defaults for a language, alternating male/female when possible."""
     names = [v["name"] for v in voices if v["name"].lower().startswith(prefix.lower())] if prefix else \
             [v["name"] for v in voices]
-    picked = [p for p in PREFERRED.get(prefix, []) if p in names]
+    preferred = local_voice.DEFAULTS if ENGINE == "kokoro" else PREFERRED.get(prefix, [])
+    picked = [p for p in preferred if p in names]
     picked += [x for x in names if x not in picked]
     return (picked or [v["name"] for v in voices])[:n] + [picked[0] if picked else voices[0]["name"]] * n
 
@@ -426,11 +440,15 @@ def _read_usage():
 
 def usage_status():
     """-> (characters used this month, monthly limit). Best effort: resets if the server's disk is wiped."""
+    if ENGINE == "kokoro":
+        return 0, 0                           # no quota
     with _USAGE_LOCK:
         return _read_usage(), MONTHLY_CHAR_LIMIT
 
 
 def reserve_chars(n):
+    if ENGINE == "kokoro":
+        return
     with _USAGE_LOCK:
         used = _read_usage()
         if MONTHLY_CHAR_LIMIT > 0 and used + n > MONTHLY_CHAR_LIMIT:
@@ -457,8 +475,12 @@ async def _run_jobs(jobs, slots, ffmpeg, progress, strength=1.0):
         s = slots[job["slot"]]
         async with sem:
             rate, pitch, vol = voice_params(s, job["emotion"], strength)
-            mp3 = await tts_bytes(job["text"], s["voice"], rate, pitch, vol)
-            job["pcm"] = trim_silence(await asyncio.to_thread(mp3_to_pcm, mp3, ffmpeg))
+            if ENGINE == "kokoro":
+                pcm = await asyncio.to_thread(local_voice.synth, job["text"], s["voice"], _num(rate), _num(pitch), _num(vol))
+            else:
+                mp3 = await tts_bytes(job["text"], s["voice"], rate, pitch, vol)
+                pcm = await asyncio.to_thread(mp3_to_pcm, mp3, ffmpeg)
+            job["pcm"] = trim_silence(pcm)
         done += 1
         if progress:
             progress((done, len(jobs)), desc=f"Generated {done}/{len(jobs)} chunks")
