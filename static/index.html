@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DuoVoice Studio — Free Two-Voice Podcast & Dialogue Generator</title>
-<meta name="description" content="Turn a two-person script into a podcast episode. Choose two voices, add music and subtitles, and export audio or video. Free, no sign-up.">
+<title>DuoVoice Studio — English Conversation Lessons for Listening and Speaking</title>
+<meta name="description" content="Plan an English lesson, turn the script into a two-voice conversation with repeat-after-me pauses, and export a captioned video for YouTube.">
 <meta name="theme-color" content="#0f766e">
 <meta property="og:site_name" content="DuoVoice Studio">
-<meta property="og:title" content="DuoVoice Studio — Free Two-Voice Podcast & Dialogue Generator">
-<meta property="og:description" content="Turn a two-person script into a podcast episode. Choose two voices, add music and subtitles, and export audio or video. Free, no sign-up.">
+<meta property="og:title" content="DuoVoice Studio — English Conversation Lessons for Listening and Speaking">
+<meta property="og:description" content="Plan an English lesson, turn the script into a two-voice conversation with repeat-after-me pauses, and export a captioned video for YouTube.">
 <meta property="og:type" content="website">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23fbf7f1'/%3E%3Ccircle cx='25' cy='32' r='15' fill='%230f766e'/%3E%3Ccircle cx='39' cy='32' r='15' fill='%23e4572e' fill-opacity='.85'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/shared.css">
@@ -25,126 +25,155 @@
 <main id="main" class="wrap">
 
 <section class="hero">
-  <h1>Turn a two-person script into a finished podcast episode</h1>
-  <p class="lead">Write a conversation between a Host and a Guest, pick two voices, and download an MP3 with natural pacing. Add background music and subtitles, or combine the audio with your own images to export a video. Free, with no sign-up.</p>
+  <span class="pill" id="channelPill">English lessons</span>
+  <h1>Turn an English topic into a conversation lesson</h1>
+  <p class="lead">Plan the lesson, paste the script, and get a two-voice episode with clear speed, repeat-after-me pauses, big captions and a text file ready for YouTube.</p>
 </section>
 
-<section class="card" id="studio" aria-labelledby="studio-title">
-  <h2 id="studio-title" style="margin-top:0">Studio</h2>
+<section class="card" id="studio" aria-label="Lesson studio">
+  <div id="serviceWarning" class="notice" role="alert" hidden></div>
 
+  <h2 class="step"><span class="step-num">1</span> Plan the lesson</h2>
+  <div class="row">
+    <div style="flex:2">
+      <label for="topic">Lesson topic</label>
+      <input type="text" id="topic" maxlength="100" list="topicIdeas" placeholder="For example: Taking the bus">
+      <datalist id="topicIdeas">
+        <option value="Daily routine"><option value="Ordering food at a restaurant"><option value="Taking the bus">
+        <option value="Talking about the weather"><option value="Shopping for clothes"><option value="At the doctor">
+        <option value="Weekend plans"><option value="A job interview"><option value="At the airport"><option value="Making a phone call">
+      </datalist>
+    </div>
+    <div>
+      <label for="level">Level</label>
+      <select id="level"></select>
+    </div>
+    <div>
+      <label for="length">Length</label>
+      <select id="length">
+        <option value="3">About 3 minutes</option>
+        <option value="8" selected>About 8 minutes</option>
+        <option value="15">About 15 minutes</option>
+      </select>
+    </div>
+  </div>
+  <div class="actions">
+    <button class="btn secondary" type="button" id="copyScriptPrompt">Copy script prompt</button>
+    <button class="btn secondary" type="button" id="copyImagePrompt">Copy picture prompt</button>
+    <span class="hint" id="copyStatus" role="status"></span>
+  </div>
+  <div class="hint">Paste the prompt into Claude or ChatGPT, then paste the script it writes into the box below.</div>
+
+  <h2 class="step"><span class="step-num">2</span> Paste the script</h2>
   <label for="script">Script</label>
   <textarea id="script" spellcheck="false" aria-describedby="limitsHint"></textarea>
   <div class="hint" id="limitsHint"></div>
-  <div class="hint">
-    Write one line per turn: <code>Host: text</code> and <code>Guest: text</code>. A line with no name continues the previous speaker.
-    <code>[notes in brackets]</code> are not spoken. Emotion for a whole turn: <code>Guest (excited): ...</code>. Mid-turn: <code>{sad}</code>. Pause: <code>{pause 1.5}</code>.
-    Emotions: <span id="emotionList"></span>. <a href="/how-to.html">Full guide</a>
-  </div>
+  <details class="inline">
+    <summary>Script format</summary>
+    <ul>
+      <li><code>Speaker 1: text</code> and <code>Speaker 2: text</code>, or the two names you set below.</li>
+      <li><code># Useful words</code> starts a section. It is not spoken; it becomes a YouTube chapter.</li>
+      <li><code>{repeat: Nice to meet you.}</code> says the phrase, waits for the learner, then says it again.</li>
+      <li><code>{pause 2}</code> adds two seconds of silence. <code>[notes]</code> are not spoken.</li>
+      <li><code>Speaker 2 (excited): text</code> sets the mood: <span id="emotionList"></span>.</li>
+    </ul>
+    <p><a href="/how-to.html">Full guide</a></p>
+  </details>
 
-  <label for="lang">Voice language</label>
-  <select id="lang"></select>
-
+  <h2 class="step"><span class="step-num">3</span> Choose the voices</h2>
+  <label for="lang">Accent</label>
+  <select id="lang" style="max-width:320px"></select>
   <div class="grid-2" id="speakers" style="margin-top:14px"></div>
+  <div class="hint">Speed follows the level you chose. You can still move the sliders.</div>
 
-  <div class="row" style="margin-top:14px">
-    <div>
-      <label for="gap">Pause between turns: <span id="gapVal" class="rangeval"></span> s</label>
-      <input type="range" id="gap" min="0.1" max="1.5" step="0.05" value="0.45">
+  <details class="inline">
+    <summary>Pauses, music and subtitles</summary>
+    <div class="row">
+      <div>
+        <label for="gap">Pause between turns: <span id="gapVal" class="rangeval"></span> s</label>
+        <input type="range" id="gap" min="0.1" max="1.5" step="0.05" value="0.7">
+      </div>
+      <div>
+        <label for="strength">Emotion strength: <span id="strengthVal" class="rangeval"></span></label>
+        <input type="range" id="strength" min="0" max="2" step="0.1" value="0.8">
+      </div>
     </div>
-    <div>
-      <label for="maxChars">Max characters per request: <span id="maxCharsVal" class="rangeval"></span></label>
-      <input type="range" id="maxChars" min="200" max="1500" step="50" value="600">
+    <div class="row">
+      <div>
+        <label for="musicTrack">Background music</label>
+        <select id="musicTrack"><option value="">None</option></select>
+      </div>
+      <div>
+        <label for="musicVol">Music volume: <span id="musicVolVal" class="rangeval"></span> dB</label>
+        <input type="range" id="musicVol" min="-40" max="0" step="1" value="-24">
+      </div>
     </div>
-    <div>
-      <label for="strength">Emotion strength: <span id="strengthVal" class="rangeval"></span></label>
-      <input type="range" id="strength" min="0" max="2" step="0.1" value="1.0">
+    <div class="checks">
+      <label><input type="checkbox" id="srt" checked> Create subtitles (.srt)</label>
+      <label><input type="checkbox" id="jitter" checked> Natural pause variation</label>
     </div>
-  </div>
+  </details>
 
-  <div class="checks">
-    <label><input type="checkbox" id="srt"> Also create subtitles (.srt)</label>
-    <label><input type="checkbox" id="jitter" checked> Natural pause variation</label>
-  </div>
-
-  <div class="row" style="margin-top:6px">
-    <div style="flex:2">
-      <label for="musicTrack">Background music (optional)</label>
-      <select id="musicTrack"><option value="">None</option></select>
-    </div>
-    <div>
-      <label for="musicVol">Music volume: <span id="musicVolVal" class="rangeval"></span> dB</label>
-      <input type="range" id="musicVol" min="-40" max="0" step="1" value="-18">
-    </div>
-  </div>
-  <div class="hint">Music fades in and out and loops or trims to match your episode.</div>
-
-  <div style="margin-top:20px">
-    <label for="accessPw">Access password</label>
-    <input type="password" id="accessPw" autocomplete="current-password" style="max-width:260px">
-    <div class="hint">Generating episodes is limited to the site owner.</div>
-  </div>
-
-  <div style="margin-top:20px"><button class="btn" id="genBtn">Generate episode</button></div>
+  <h2 class="step"><span class="step-num">4</span> Make the episode</h2>
+  <label for="accessPw">Access password</label>
+  <input type="password" id="accessPw" autocomplete="current-password" style="max-width:260px">
+  <div class="hint">Only the site owner can make episodes.</div>
+  <div class="actions"><button class="btn" id="genBtn">Make episode</button></div>
 
   <div id="status" role="status" aria-live="polite"></div>
   <audio id="player" controls style="display:none"></audio>
   <div class="files" id="files"></div>
+  <div id="ytPanel" hidden>
+    <label for="ytText">Text for YouTube</label>
+    <textarea id="ytText" readonly></textarea>
+    <div class="actions"><button class="btn secondary" type="button" id="copyYt">Copy text</button></div>
+  </div>
 
   <div class="video-panel" id="videoPanel" style="display:none">
-    <h3>Turn it into a video</h3>
-    <p class="hint" style="margin-top:0">Upload one image to show for the whole episode, or several for a slideshow where each image gets an equal share of the time. Landscape 16:9 images look best.</p>
+    <h2 class="step"><span class="step-num">5</span> Make the video</h2>
+    <p class="hint" style="margin-top:0">Choose one picture for the whole lesson, or several that share the time equally. Use wide 16:9 pictures.</p>
+    <label for="videoImages">Pictures</label>
     <input type="file" id="videoImages" accept="image/jpeg,image/png,image/webp" multiple>
     <div class="row">
       <div>
+        <label for="capPos">Captions</label>
+        <select id="capPos">
+          <option value="top">Top of the picture</option>
+          <option value="bottom">Bottom of the picture</option>
+          <option value="none">No captions</option>
+        </select>
+      </div>
+      <div>
         <label for="videoFormat">Format</label>
         <select id="videoFormat">
-          <option value="mp4">MP4 (recommended, works everywhere)</option>
+          <option value="mp4">MP4 (best for YouTube)</option>
           <option value="webm">WebM</option>
         </select>
       </div>
     </div>
-    <div class="checks"><label><input type="checkbox" id="burnSubs"> Burn captions into the video</label></div>
-    <div class="hint" id="burnSubsHint"></div>
-    <div style="margin-top:14px"><button class="btn secondary" id="makeVideoBtn">Create video</button></div>
+    <div class="checks"><label><input type="checkbox" id="waveform"> Moving sound wave in the middle</label></div>
+    <div class="hint" id="capHint"></div>
+    <div class="actions"><button class="btn secondary" id="makeVideoBtn">Create video</button></div>
     <div id="videoStatus" role="status" aria-live="polite"></div>
     <video id="videoPlayer" controls style="display:none"></video>
   </div>
 </section>
 
 <section class="section" aria-labelledby="how-title">
-  <h2 id="how-title">How it works</h2>
+  <h2 id="how-title">What makes a good lesson</h2>
   <div class="grid-3">
-    <div class="card"><div class="step-num">1</div><h3>Write the conversation</h3><p>Type or paste a dialogue between a Host and a Guest. Give each line a name, and add emotions or pauses where you want them.</p></div>
-    <div class="card"><div class="step-num">2</div><h3>Choose two voices</h3><p>Pick a language and a voice for each speaker, then fine-tune speed and pitch. Add a music bed and subtitles if you like.</p></div>
-    <div class="card"><div class="step-num">3</div><h3>Generate and download</h3><p>Listen to the result, download MP3, WAV or SRT files, or add images to export a captioned video.</p></div>
+    <div class="card"><h3>One real situation</h3><p>Order a coffee, take a bus, call a doctor. Learners remember words better when they can picture the moment.</p></div>
+    <div class="card"><h3>Five useful phrases</h3><p>Explain each phrase in simple words, use it in the conversation, then let learners repeat it out loud.</p></div>
+    <div class="card"><h3>Clear, natural speed</h3><p>Slow down a little for beginners, but keep the rhythm of real speech. <a href="/blog/practice-a-language-with-dialogues.html">Read the guide</a>.</p></div>
   </div>
-</section>
-
-<section class="section" aria-labelledby="uses-title">
-  <h2 id="uses-title">What people make with it</h2>
-  <div class="grid-2">
-    <div class="card"><h3>Podcast pilots and faceless shows</h3><p>Hear a draft before you commit, test a format, or publish a conversational show without recording every line.</p></div>
-    <div class="card"><h3>Language-learning dialogues</h3><p>Create listening practice at the right level, slow the voices down, and add pauses for repetition. <a href="/blog/practice-a-language-with-dialogues.html">Read the guide</a>.</p></div>
-    <div class="card"><h3>Explainer videos</h3><p>Present an idea as a conversation, pair it with images, and export a video with captions. <a href="/blog/turn-podcast-into-video-with-subtitles.html">See how</a>.</p></div>
-    <div class="card"><h3>Audio versions of written ideas</h3><p>Turn an interview, a Q&amp;A or a blog outline into something people can listen to while they commute.</p></div>
-  </div>
-</section>
-
-<section class="section" aria-labelledby="tips-title">
-  <h2 id="tips-title">Tips for dialogue that sounds human</h2>
-  <p>Keep turns short, let one speaker ask and the other explain, and use contractions the way people do when they talk. Read the script out loud before you generate it: if you stumble, a listener will too.
-  Use <code>{pause}</code> for a beat after a surprising line, and use emotions sparingly, because a little goes a long way. For a deeper walkthrough, see
-  <a href="/blog/write-natural-two-person-podcast-script.html">How to write a natural-sounding two-person podcast script</a>.</p>
 </section>
 
 <section class="section" aria-labelledby="faq-title">
-  <h2 id="faq-title">Frequently asked questions</h2>
-  <details><summary>Is DuoVoice Studio really free?</summary><p>Yes. There is no account and no payment. To keep the service available for everyone, each script has a maximum length and each visitor can generate a limited number of episodes per hour.</p></details>
-  <details><summary>Are the voices real people?</summary><p>No. They are synthetic neural voices from a third-party text-to-speech service. They are not recordings of real people, and the studio does not clone voices.</p></details>
-  <details><summary>Why only two speakers?</summary><p>Two-person conversations cover most interviews, explainers and language dialogues, and keeping to two speakers keeps the studio fast and simple.</p></details>
-  <details><summary>Which languages are supported?</summary><p>There are quick filters for English, Arabic, Japanese, French, Spanish and German, and the &ldquo;All languages&rdquo; option lists every voice the voice service offers.</p></details>
-  <details><summary>Can I use the audio commercially?</summary><p>You keep ownership of your script and you are responsible for how you use the result. Because the voices come from a third-party service, please check that service's terms before using audio in a commercial project. See our <a href="/terms.html">Terms of Service</a>.</p></details>
-  <details><summary>How long are my files kept?</summary><p>Generated files are deleted automatically about two hours after creation, so download what you need right away.</p></details>
+  <h2 id="faq-title">Questions</h2>
+  <details><summary>Are the voices real people?</summary><p>No. They are synthetic neural voices from a third-party text-to-speech service. The studio does not clone voices.</p></details>
+  <details><summary>Who can make episodes?</summary><p>Making episodes needs the owner's password. The guides on this site are open to everyone.</p></details>
+  <details><summary>Can I use the audio commercially?</summary><p>You keep ownership of your script and you are responsible for how you use the result. The voices come from a third-party service, so check that service's terms first. See our <a href="/terms.html">Terms of Service</a>.</p></details>
+  <details><summary>How long are files kept?</summary><p>Files are temporary. Download what you need right away: they can be deleted from two hours after creation, or earlier if the server restarts.</p></details>
 </section>
 
 </main>
@@ -196,7 +225,7 @@
   }
 
   function pickDefaults(prefix, vs, n) {
-    if ((prefix === 'en' || prefix === '') && DEFAULTS.default_voices_en && DEFAULTS.default_voices_en.length) {
+    if (['en', 'en-US'].includes(prefix) && DEFAULTS.default_voices_en && DEFAULTS.default_voices_en.length) {
       return DEFAULTS.default_voices_en.slice(0, n);
     }
     const picked = [];
@@ -265,7 +294,7 @@
   }
 
   /* ---------- sliders & counter ---------- */
-  ['gap', 'maxChars', 'strength', 'musicVol'].forEach((id) => {
+  ['gap', 'strength', 'musicVol'].forEach((id) => {
     const input = $(id), out = $(id + 'Val');
     const upd = () => { out.textContent = input.value; };
     input.addEventListener('input', upd);
@@ -274,21 +303,96 @@
 
   function updateCounter() {
     if (!DEFAULTS) return;
-    const len = $('script').value.length;
+    const text = $('script').value;
     const max = DEFAULTS.max_script_chars;
+    const spoken = text.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n').replace(/^[^:\n]{1,40}:/gm, '');
+    const minutes = (spoken.match(/\S+/g) || []).length / ({ Beginner: 115, Intermediate: 130, Advanced: 145 }[$('level').value] || 130);
     $('limitsHint').textContent =
-      len.toLocaleString() + ' / ' + max.toLocaleString() + ' characters. ' +
-      'Limit: ' + DEFAULTS.generate_limit_per_hour + ' episodes per hour. ' +
-      'Voice quota this month: ' + DEFAULTS.quota_used.toLocaleString() + ' / ' + DEFAULTS.quota_limit.toLocaleString() + ' characters.';
-    $('limitsHint').style.color = len > max ? '#b91c1c' : '';
+      'About ' + (minutes < 1 ? 'one minute' : Math.round(minutes) + ' min') + ' of audio. ' +
+      text.length.toLocaleString() + ' / ' + max.toLocaleString() + ' characters. ' +
+      'Voice quota this month: ' + DEFAULTS.quota_used.toLocaleString() + ' / ' + DEFAULTS.quota_limit.toLocaleString() + '.';
+    $('limitsHint').style.color = text.length > max ? '#b91c1c' : '';
   }
+
+  /* ---------- lesson plan ---------- */
+  const LEVELS = {
+    Beginner: { rate: -15, gap: 0.7, note: 'A1-A2. Very common words, short sentences (about 10 words), present and simple past tense.' },
+    Intermediate: { rate: -5, gap: 0.55, note: 'B1-B2. Everyday words, some phrasal verbs and idioms, each one explained simply.' },
+    Advanced: { rate: 0, gap: 0.45, note: 'C1. Natural speech with idioms and opinions; explain only the difficult ones.' },
+  };
+  function applyLevel() {
+    const l = LEVELS[$('level').value];
+    document.querySelectorAll('.sp-rate').forEach((e) => { e.value = l.rate; e.dispatchEvent(new Event('input')); });
+    $('gap').value = l.gap;
+    $('gap').dispatchEvent(new Event('input'));
+    updateCounter();
+  }
+  const names = () => collectSpeakers().map((s, i) => s.name || 'Speaker ' + (i + 1));
+
+  function scriptPrompt() {
+    const level = $('level').value, min = +$('length').value, [a, b] = names();
+    const words = Math.round(min * { Beginner: 115, Intermediate: 130, Advanced: 145 }[level] * 0.85);
+    return `Write a two-person English lesson for my YouTube channel "${DEFAULTS.channel_name}".
+
+Topic: ${$('topic').value.trim()}
+Level: ${level}. ${LEVELS[level].note}
+Length: about ${words} words in total (around ${min} minutes).
+Hosts: ${a} is Speaker 1, calm, friendly, a little funny, explains clearly. ${b} is Speaker 2, cheerful, curious, asks what learners would ask.
+
+Sections, in this order. Start each one with a line like "# Welcome":
+# Welcome - greet listeners, introduce the topic and say what they will learn.
+# Warm-up - small talk with a short real-life story about the topic.
+# Useful words - teach 5 words or phrases. Give a simple meaning and one example for each.
+# Conversation - the hosts role-play a real situation using those words.
+# Repeat after me - 5 short sentences to practise, using the {repeat: ...} tag.
+# Review - go over the words again and ask listeners one question to answer in the comments.
+# Goodbye - thank listeners and invite them to subscribe.
+
+Format rules:
+- Every spoken line starts with "Speaker 1:" or "Speaker 2:". One turn per line. No bold, bullets or tables.
+- For practice write {repeat: Can I have the bill, please?} inside a line. The audio says it, waits, and says it again, so do not write the sentence a second time.
+- {pause 2} adds two seconds of silence, for example after a question to listeners.
+- A mood is optional: "Speaker 2 (excited):". Use only happy, excited, curious, surprised, serious, thoughtful, calm, sad.
+- Do not write (laughs) or other stage directions.
+- Keep turns short, one to three sentences. Make it sound like two friends talking, not a textbook.
+- English only. Reply with the script and nothing else.`;
+  }
+
+  function imagePrompt() {
+    const [a, b] = names();
+    return `16:9 illustration for an English-learning podcast video about "${$('topic').value.trim()}".
+Warm, modern semi-flat 2D cartoon style. Two friendly hosts with headphones and podcast microphones sit at a wooden desk in a cozy studio: ${b} on the left, ${a} on the right, talking and smiling naturally. Cream, warm orange and brown colors with soft lamp light, books and a plant. One or two small objects in the background suggest the topic.
+Keep the top 30% of the picture as an empty, smooth dark gradient, because captions go there. Keep a clean empty space in the center between the hosts.
+No text, no letters, no logo, no watermark.`;
+  }
+
+  async function copyText(text, done) {
+    try { await navigator.clipboard.writeText(text); } catch (e) {
+      const t = document.createElement('textarea');
+      t.value = text; document.body.appendChild(t); t.select();
+      const ok = document.execCommand('copy'); t.remove();
+      if (!ok) { $('copyStatus').textContent = 'Could not copy. Allow clipboard access and try again.'; return; }
+    }
+    done();
+  }
+  [['copyScriptPrompt', scriptPrompt, 'Script prompt copied.'], ['copyImagePrompt', imagePrompt, 'Picture prompt copied.']].forEach(([id, make, msg]) => {
+    $(id).addEventListener('click', () => {
+      if (!DEFAULTS) return;
+      if (!$('topic').value.trim()) { $('copyStatus').textContent = 'Write a lesson topic first.'; $('topic').focus(); return; }
+      copyText(make(), () => { $('copyStatus').textContent = msg; });
+    });
+  });
+  $('copyYt').addEventListener('click', () => copyText($('ytText').value, () => {
+    $('copyYt').textContent = 'Copied';
+    setTimeout(() => { $('copyYt').textContent = 'Copy text'; }, 1500);
+  }));
 
   /* ---------- audio job ---------- */
   async function pollAudio(jobId) {
     for (;;) {
       const job = await getJSON('/api/status/' + jobId);
       if (job.status === 'queued' || job.status === 'running') {
-        setStatus('status', job.status === 'queued' ? 'Queued\u2026' : 'Generating\u2026 longer scripts take longer.');
+        setStatus('status', job.status === 'queued' ? 'Queued\u2026' : 'Making the audio\u2026 long lessons can take several minutes.');
       } else if (job.status === 'done') {
         setStatus('status', job.message, 'ok');
         const mp3 = job.files.find((f) => f.endsWith('_with_music.mp3')) || job.files.find((f) => f.endsWith('.mp3'));
@@ -297,12 +401,16 @@
         filesEl.innerHTML = '';
         job.files.forEach((f) => addFileLink(jobId, f));
         JOB_ID = jobId;
+        const yt = job.files.find((f) => f === 'youtube.txt');
+        if (yt) {
+          $('ytText').value = await (await fetch('/api/download/' + jobId + '/' + yt)).text();
+          $('ytPanel').hidden = false;
+        }
         const hasSrt = job.files.some((f) => f.endsWith('.srt'));
-        $('burnSubs').disabled = !hasSrt;
-        if (!hasSrt) $('burnSubs').checked = false;
-        $('burnSubsHint').textContent = hasSrt
-          ? 'Captions follow the subtitle timing of this episode.'
-          : 'To burn in captions, tick "Also create subtitles" and generate the audio again.';
+        $('capPos').disabled = !hasSrt;
+        $('capPos').value = hasSrt ? 'top' : 'none';
+        $('capHint').textContent = hasSrt ? '' : 'For captions, turn on "Create subtitles" in step 3 and make the episode again.';
+        getJSON('/api/defaults').then((d) => { DEFAULTS = d; updateCounter(); }).catch(() => {});
         $('videoPanel').style.display = 'block';
         return;
       } else {
@@ -326,6 +434,7 @@
     $('files').innerHTML = '';
     $('player').style.display = 'none';
     $('videoPanel').style.display = 'none';
+    $('ytPanel').hidden = true;
     $('videoPlayer').style.display = 'none';
     setStatus('videoStatus', '');
     JOB_ID = null;
@@ -334,7 +443,9 @@
       script: $('script').value,
       speakers: collectSpeakers(),
       turn_gap: parseFloat($('gap').value),
-      max_chars: parseInt($('maxChars').value, 10),
+      topic: $('topic').value.trim(),
+      level: $('level').value,
+      name: $('topic').value.normalize('NFKD').replace(/[^A-Za-z0-9 -]/g, '').trim().replace(/\s+/g, '-').slice(0, 50) || 'episode',
       srt: $('srt').checked,
       jitter: $('jitter').checked,
       emotion_strength: parseFloat($('strength').value),
@@ -360,7 +471,7 @@
     for (;;) {
       const v = await getJSON('/api/video-status/' + jobId);
       if (v.status === 'queued' || v.status === 'running') {
-        setStatus('videoStatus', v.status === 'queued' ? 'Queued\u2026' : 'Rendering video\u2026 this can take a minute or two.');
+        setStatus('videoStatus', v.status === 'queued' ? 'Queued\u2026' : 'Making the video\u2026 long lessons can take a while on a free server.');
       } else if (v.status === 'done') {
         setStatus('videoStatus', 'Video ready.', 'ok');
         $('videoPlayer').src = '/api/download/' + jobId + '/' + v.file;
@@ -382,7 +493,10 @@
     if (!files.length) { setStatus('videoStatus', 'Choose at least one image first.', 'error'); return; }
     const form = new FormData();
     for (const f of files) form.append('images', f);
-    form.append('burn_subtitles', $('burnSubs').checked);
+    const cap = $('capPos').value;
+    form.append('burn_subtitles', cap !== 'none');
+    form.append('caption_position', cap === 'bottom' ? 'bottom' : 'top');
+    form.append('waveform', $('waveform').checked);
     form.append('video_format', $('videoFormat').value);
     btn.disabled = true;
     setStatus('videoStatus', 'Uploading\u2026');
@@ -409,6 +523,15 @@
       VOICES = voices;
       DEFAULTS = defaults;
       $('script').value = defaults.example_script;
+      $('channelPill').textContent = defaults.channel_name;
+      defaults.levels.forEach((l) => $('level').add(new Option(l, l)));
+      $('level').addEventListener('change', applyLevel);
+      if (defaults.voice_service !== 'ok') {
+        $('serviceWarning').textContent = defaults.voice_service === 'not_configured'
+          ? 'The voice service is not set up, so episodes cannot be made. Site owner: add AZURE_SPEECH_KEY and AZURE_SPEECH_REGION in Render, then redeploy.'
+          : 'The voice service is not answering, so episodes may fail. Site owner: check the Azure key, region and monthly quota.';
+        $('serviceWarning').hidden = false;
+      }
       $('emotionList').textContent = defaults.emotions.join(', ');
       updateCounter();
       $('script').addEventListener('input', updateCounter);
@@ -418,11 +541,12 @@
         const o = document.createElement('option');
         o.value = defaults.langs[label];
         o.textContent = label;
-        if (label === 'English') o.selected = true;
+        if (label === 'American English') o.selected = true;
         langSel.appendChild(o);
       });
       langSel.addEventListener('change', () => buildSpeakers(langSel.value));
-      buildSpeakers('en');
+      buildSpeakers('en-US');
+      applyLevel();
 
       const ms = $('musicTrack');
       music.forEach((t) => {

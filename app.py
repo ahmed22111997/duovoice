@@ -42,9 +42,10 @@ JOBS: dict[str, dict] = {}
 # Voice list is fetched once at startup (needs internet) and cached in memory.
 VOICES: list[dict] = []
 VOICE_NAMES: set[str] = set()
+CHANNEL_NAME = os.environ.get("CHANNEL_NAME", "").strip() or "Everyday English"
 
 # --------------------------------------------------------------------------- limits
-MAX_SCRIPT_CHARS = int(os.environ.get("MAX_SCRIPT_CHARS", 20_000))
+MAX_SCRIPT_CHARS = int(os.environ.get("MAX_SCRIPT_CHARS", 30_000))
 MAX_SPEAKER_NAME_CHARS = 30
 GENERATE_LIMIT_PER_HOUR = int(os.environ.get("GENERATE_LIMIT_PER_HOUR", 12))
 MAX_CONCURRENT_JOBS_PER_IP = 1
@@ -120,9 +121,19 @@ def _release_inflight(ip: str):
 
 @app.on_event("startup")
 def _load_voices():
-    global VOICES, VOICE_NAMES
+    global VOICES, VOICE_NAMES, _VOICES_TRIED
+    _VOICES_TRIED = time.time()
     VOICES = ptts.load_voices()
     VOICE_NAMES = {v["name"] for v in VOICES}
+
+
+_VOICES_TRIED = 0.0
+
+
+def _refresh_voices():
+    """If Azure was unreachable at startup, try again (at most once a minute)."""
+    if ptts.VOICE_SERVICE != "ok" and time.time() - _VOICES_TRIED > 60:
+        _load_voices()
 
 
 # --------------------------------------------------------------------------- music library
@@ -170,48 +181,43 @@ VIDEO_FORMATS = {"mp4", "webm"}
 VIDEO_W, VIDEO_H = 1280, 720
 
 
-def _render_video(image_paths: list[str], audio_path: str, duration: float,
-                  out_path: str, srt_path: str | None, fmt: str):
+def _render_video(image_paths: list[str], audio_path: str, duration: float, out_path: str,
+                  fmt: str, captions: bool, waveform: bool):
+    """captions: use captions.ass from the job folder. waveform: moving sound wave in the middle."""
     ffmpeg = ptts.find_ffmpeg()
-    base_vf = (f"scale={VIDEO_W}:{VIDEO_H}:force_original_aspect_ratio=decrease,"
-              f"pad={VIDEO_W}:{VIDEO_H}:(ow-iw)/2:(oh-ih)/2,format=yuv420p")
-    sub_style = "FontName=DejaVu Sans,FontSize=22,BorderStyle=3,Outline=1,Shadow=0"
-
+    fps = 15
+    fit = (f"scale={VIDEO_W}:{VIDEO_H}:force_original_aspect_ratio=decrease,"
+           f"pad={VIDEO_W}:{VIDEO_H}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p")
+    # Light settings: the pictures are still, and the free server has very little CPU.
     codec = {
-        "mp4": ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k"],
-        "webm": ["-c:v", "libvpx-vp9", "-c:a", "libopus", "-b:a", "160k"],
+        "mp4": ["-c:v", "libx264", "-preset", "veryfast", "-tune", "stillimage", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"],
+        "webm": ["-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8", "-c:a", "libopus", "-b:a", "160k"],
     }[fmt]
 
-    if len(image_paths) == 1:
-        vf = base_vf + (f",subtitles={srt_path}:force_style='{sub_style}'" if srt_path else "")
-        cmd = [ffmpeg, "-y", "-loglevel", "error", "-loop", "1", "-i", image_paths[0],
-              "-i", audio_path, "-vf", vf, *codec, "-r", "15", "-shortest", out_path]
-    else:
-        # One looped input per image, scaled/padded individually, then joined with the
-        # concat *filter* (not the concat demuxer, which chokes when images are in
-        # different formats like a mix of JPG and PNG).
-        per = duration / len(image_paths)
-        inputs = []
-        filter_parts = []
-        for idx, img in enumerate(image_paths):
-            inputs += ["-loop", "1", "-t", f"{per:.3f}", "-i", img]
-            filter_parts.append(f"[{idx}:v]{base_vf}[v{idx}]")
-        concat_refs = "".join(f"[v{idx}]" for idx in range(len(image_paths)))
-        filter_complex = ";".join(filter_parts) + f";{concat_refs}concat=n={len(image_paths)}:v=1:a=0[vcat]"
-        if srt_path:
-            filter_complex += f";[vcat]subtitles={srt_path}:force_style='{sub_style}'[vout]"
-            vmap = "[vout]"
-        else:
-            vmap = "[vcat]"
-        audio_idx = len(image_paths)
-        cmd = [ffmpeg, "-y", "-loglevel", "error", *inputs, "-i", audio_path,
-              "-filter_complex", filter_complex, "-map", vmap, "-map", f"{audio_idx}:a",
-              *codec, "-r", "24", "-shortest", out_path]
-
-    subprocess.run(cmd, check=True)
+    n = len(image_paths)
+    inputs, parts = [], []
+    for i, img in enumerate(image_paths):
+        inputs += ["-loop", "1", "-framerate", str(fps), "-t", f"{duration / n:.3f}", "-i", img]
+        parts.append(f"[{i}:v]{fit}[v{i}]")
+    parts.append("".join(f"[v{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=0[pic]")
+    last, audio_map = "[pic]", f"{n}:a"
+    if waveform:
+        parts.append(f"[{n}:a]asplit[aout][awave]")
+        parts.append(f"[awave]showwaves=s=460x110:mode=cline:rate={fps}:scale=sqrt:draw=full:colors=0xF28C28,format=rgba[wave]")
+        parts.append(f"{last}[wave]overlay=(W-w)/2:(H-h)/2:eof_action=pass[waved]")
+        last, audio_map = "[waved]", "[aout]"
+    if captions:
+        # Relative paths (we run inside the job folder) avoid ffmpeg's filter escaping rules.
+        parts.append(f"{last}ass=captions.ass:fontsdir=../../fonts[capt]")
+        last = "[capt]"
+    cmd = [ffmpeg, "-y", "-loglevel", "error", *inputs, "-i", audio_path, "-filter_complex", ";".join(parts),
+           "-map", last, "-map", audio_map, *codec, "-r", str(fps), "-t", f"{duration:.3f}", out_path]
+    subprocess.run(cmd, check=True, cwd=os.path.dirname(out_path))
 
 
-def _build_video(job_id: str, image_paths: list[str], burn_subtitles: bool, video_format: str):
+def _build_video(job_id: str, image_paths: list[str], burn_subtitles: bool, video_format: str,
+                 caption_position: str, waveform: bool):
     job = JOBS[job_id]
     job["video"]["status"] = "running"
     try:
@@ -223,20 +229,21 @@ def _build_video(job_id: str, image_paths: list[str], burn_subtitles: bool, vide
                      or next(f for f in job["files"] if f.endswith(".mp3")))
         audio_path = os.path.join(job_dir, audio_name)
 
-        srt_path = None
         if burn_subtitles:
-            srt_name = next((f for f in job["files"] if f.endswith(".srt")), None)
-            if srt_name:
-                srt_path = os.path.join(job_dir, srt_name)
+            with open(os.path.join(job_dir, "cues.json"), encoding="utf-8") as f:
+                saved = json.load(f)
+            with open(os.path.join(job_dir, "captions.ass"), "w", encoding="utf-8") as f:
+                f.write(ptts.ass_captions(saved["cues"], saved["names"], caption_position))
 
         out_name = f"episode_video.{video_format}"
         out_path = os.path.join(job_dir, out_name)
-        _render_video(image_paths, audio_path, duration, out_path, srt_path, video_format)
+        _render_video(image_paths, audio_path, duration, out_path, video_format, burn_subtitles, waveform)
 
-        job["files"].append(out_name)
+        if out_name not in job["files"]:
+            job["files"].append(out_name)
         job["video"].update(status="done", file=out_name)
     except Exception as e:
-        job["video"].update(status="error", error=str(e))
+        job["video"].update(status="error", error="The video could not be rendered. Please try again.")
         traceback.print_exc()
 
 
@@ -257,8 +264,13 @@ class GenerateIn(BaseModel):
     jitter: bool = True
     emotion_strength: float = 1.0
     name: str = "episode"
+    topic: str = ""                      # used for the YouTube title and description
+    level: str = "Beginner"
     music_track: str | None = None       # id from /api/music, or None for no music
     music_volume_db: float = -18.0       # how far below the speech level the music sits
+
+
+LEVELS = ("Beginner", "Intermediate", "Advanced")
 
 
 def _validate_generate(payload: GenerateIn):
@@ -281,12 +293,16 @@ def _validate_generate(payload: GenerateIn):
             raise HTTPException(400, "Pitch must be between -40 and 40 Hz.")
     if not (0.0 <= payload.turn_gap <= 5.0):
         raise HTTPException(400, "Pause between turns must be between 0 and 5 seconds.")
-    if not (100 <= payload.max_chars <= 100000):
+    if not (100 <= payload.max_chars <= 2000):
         raise HTTPException(400, "Max characters per request must be between 100 and 2000.")
     if not (0.0 <= payload.emotion_strength <= 3.0):
         raise HTTPException(400, "Emotion strength must be between 0 and 3.")
     if not re.match(r"^[\w \-]{1,60}$", payload.name or ""):
         raise HTTPException(400, "Episode name may only contain letters, numbers, spaces, - and _.")
+    if len(payload.topic) > 100 or "\n" in payload.topic:
+        raise HTTPException(400, "The topic must be one line of at most 100 characters.")
+    if payload.level not in LEVELS:
+        raise HTTPException(400, f"Level must be one of {', '.join(LEVELS)}.")
     if payload.music_track is not None and payload.music_track not in MUSIC_BY_ID:
         raise HTTPException(400, f"Unknown music track '{payload.music_track}'.")
     if not (-40.0 <= payload.music_volume_db <= 0.0):
@@ -316,7 +332,7 @@ def _run_job(job_id: str, payload: GenerateIn, ip: str):
                           "rate": "+0%", "pitch": "+0Hz"})
 
         job_dir = os.path.join(JOBS_DIR, job_id)
-        files, status = ptts.generate(
+        files, status, info = ptts.generate(
             payload.script, slots,
             turn_gap=payload.turn_gap,
             max_chars=payload.max_chars,
@@ -326,6 +342,13 @@ def _run_job(job_id: str, payload: GenerateIn, ip: str):
             emotion_strength=payload.emotion_strength,
             out_dir=job_dir,
         )
+        with open(os.path.join(job_dir, "cues.json"), "w", encoding="utf-8") as f:
+            json.dump({"cues": info["cues"], "names": [s["name"] for s in slots]}, f)
+        yt_path = os.path.join(job_dir, "youtube.txt")
+        with open(yt_path, "w", encoding="utf-8") as f:
+            f.write(ptts.youtube_text(CHANNEL_NAME, payload.topic, payload.level,
+                                      info["sections"], info["phrases"], info["duration"]))
+        files.append(yt_path)
 
         if payload.music_track:
             track = MUSIC_BY_ID[payload.music_track]
@@ -352,6 +375,7 @@ def _run_job(job_id: str, payload: GenerateIn, ip: str):
 # --------------------------------------------------------------------------- API
 @app.get("/api/voices")
 def api_voices(lang: str = ""):
+    _refresh_voices()
     if lang:
         return [v for v in VOICES if v["name"].lower().startswith(lang.lower())]
     return VOICES
@@ -370,6 +394,9 @@ def api_defaults():
         "emotions": list(ptts.EMOTIONS.keys()),
         "example_script": ptts.EXAMPLE_SCRIPT,
         "max_speakers": ptts.MAX_SPEAKERS,
+        "channel_name": CHANNEL_NAME,
+        "levels": LEVELS,
+        "voice_service": ptts.VOICE_SERVICE,
         "default_voices_en": ptts.default_voices(VOICES, "en"),
         "max_script_chars": MAX_SCRIPT_CHARS,
         "generate_limit_per_hour": GENERATE_LIMIT_PER_HOUR,
@@ -382,6 +409,7 @@ def api_defaults():
 def api_generate(payload: GenerateIn, background_tasks: BackgroundTasks, request: Request):
     _require_password(request)
     _validate_generate(payload)
+    _cleanup_old_jobs()
     ip = _client_ip(request)
     _check_inflight(ip)
     try:
@@ -403,6 +431,8 @@ async def api_attach_video(
     images: list[UploadFile] = File(...),
     burn_subtitles: bool = Form(False),
     video_format: str = Form("mp4"),
+    caption_position: str = Form("top"),
+    waveform: bool = Form(False),
 ):
     _require_password(request)
     job = JOBS.get(job_id)
@@ -410,6 +440,8 @@ async def api_attach_video(
         raise HTTPException(404, "Job not found, or the audio isn't ready yet.")
     if video_format not in VIDEO_FORMATS:
         raise HTTPException(400, f"video_format must be one of {sorted(VIDEO_FORMATS)}.")
+    if caption_position not in ("top", "bottom"):
+        raise HTTPException(400, "caption_position must be top or bottom.")
     if not images:
         raise HTTPException(400, "Upload at least one image.")
     if len(images) > MAX_IMAGES:
@@ -438,7 +470,8 @@ async def api_attach_video(
         saved_paths.append(path)
 
     job["video"] = {"status": "queued", "error": None, "file": None}
-    background_tasks.add_task(_build_video, job_id, saved_paths, burn_subtitles, video_format)
+    background_tasks.add_task(_build_video, job_id, saved_paths, burn_subtitles, video_format,
+                              caption_position, waveform)
     return {"status": "queued"}
 
 
@@ -486,6 +519,7 @@ def _cleanup_old_jobs():
         try:
             if os.path.isdir(p) and os.path.getmtime(p) < cutoff:
                 shutil.rmtree(p, ignore_errors=True)
+                JOBS.pop(name, None)
         except OSError:
             pass
 
